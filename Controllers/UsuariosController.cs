@@ -1,7 +1,13 @@
+
 using Exo.WebApi.Models;
 using Exo.WebApi.Repository;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.IdentityModel.Tokens;
 using System;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Text;
 
 namespace Exo.WebApi.Controllers
 {
@@ -25,18 +31,70 @@ namespace Exo.WebApi.Controllers
             return Ok(_usuarioRepository.Listar());
         }
 
-        // POST: api/Usuarios
-        // Cadastra um novo usuário
+        // POST: api/Usuarios/login
+        // Realiza o login e gera o token.
         [HttpPost]
-        public IActionResult Cadastrar(Usuario usuario)
-        {
-            _usuarioRepository.Cadastrar(usuario);
+        public IActionResult Post(Usuario usuario)
 
-            return StatusCode(201);
+        {
+            Usuario usuarioBuscado = _usuarioRepository.Login(
+                usuario.Email,
+                usuario.Senha
+            );
+
+            if (usuarioBuscado == null)
+            {
+                return NotFound("Email ou senha inválidos");
+            }
+
+            // Se o usuário for encontrado, segue a criação do token.
+            // Define os dados que serão fornecidos no token - Payload.
+            var claims = new[]
+            {
+                // Armazena na claim o email do usuário autenticado.
+                new Claim(
+                    JwtRegisteredClaimNames.Email,
+                    usuarioBuscado.Email
+                ),
+
+                // Armazena na claim o ID do usuário autenticado.
+                new Claim(
+                    JwtRegisteredClaimNames.Jti,
+                    usuarioBuscado.Id.ToString()
+                )
+            };
+
+            // Define a chave de acesso ao token.
+            var key = new SymmetricSecurityKey(
+                Encoding.UTF8.GetBytes("exoapi-chave-autenticacao")
+            );
+
+            // Define as credenciais do token.
+            var creds = new SigningCredentials(
+                key,
+                SecurityAlgorithms.HmacSha256
+            );
+
+            // Gera o token.
+            var token = new JwtSecurityToken(
+                issuer: "exoapi.webapi",
+                audience: "exoapi.webapi",
+                claims: claims,
+                expires: DateTime.Now.AddMinutes(30),
+                signingCredentials: creds
+            );
+
+            // Retorna o token.
+            return Ok(
+                new
+                {
+                    token = new JwtSecurityTokenHandler().WriteToken(token)
+                }
+            );
         }
 
         // GET: api/Usuarios/1
-        // Busca um usuário pelo ID
+        // Busca um usuário pelo ID.
         [HttpGet("{id}")]
         public IActionResult BuscarPorId(int id)
         {
@@ -51,7 +109,8 @@ namespace Exo.WebApi.Controllers
         }
 
         // PUT: api/Usuarios/1
-        // Atualiza um usuário
+        // Atualiza um usuário.
+        [Authorize]
         [HttpPut("{id}")]
         public IActionResult Atualizar(int id, Usuario usuario)
         {
@@ -68,7 +127,8 @@ namespace Exo.WebApi.Controllers
         }
 
         // DELETE: api/Usuarios/1
-        // Deleta um usuário
+        // Deleta um usuário.
+        [Authorize]
         [HttpDelete("{id}")]
         public IActionResult Deletar(int id)
         {
@@ -85,4 +145,3 @@ namespace Exo.WebApi.Controllers
         }
     }
 }
-
